@@ -1,0 +1,54 @@
+ARG ROS_DISTRO=humble
+FROM ros:${ROS_DISTRO}-ros-base as developer
+RUN apt-get update && apt-get install -y python3-pip
+RUN pip3 install torch torchvision torchaudio
+
+# Install depthai and dependencies using package managers
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+    && apt-get -y install --no-install-recommends \
+    software-properties-common \
+    git \
+    libusb-1.0-0-dev \
+    wget \
+    python3-colcon-common-extensions \
+    psmisc \
+    ros-${ROS_DISTRO}-depthai-ros \
+    ros-${ROS_DISTRO}-depthai-examples \
+    ros-${ROS_DISTRO}-depthai-bridge \
+    ros-${ROS_DISTRO}-depthai-filters \
+    ros-${ROS_DISTRO}-depthai-descriptions \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install depthai Python package
+RUN pip3 install depthai
+
+# Create user account
+ARG USER=ros
+ARG UID=1000
+ARG PASS=pass
+RUN apt update && apt install -y ssh zsh && sed -i 's/^#X11UseLocalhost yes/X11UseLocalhost no/' /etc/ssh/sshd_config && \
+    useradd -u $UID -ms /bin/bash ${USER} --groups sudo,video && \
+    echo "$USER:$PASS" | chpasswd
+USER ${USER}
+WORKDIR /home/${USER}
+
+# Setup ros installation / sourcing
+RUN sh -c "$(wget https://raw.github.com/ohmyzsh/ohmyzsh/master/tools/install.sh -O -)"
+RUN echo "source /opt/ros/${ROS_DISTRO}/setup.zsh" >> $HOME/.zshrc
+RUN echo 'eval "$(register-python-argcomplete3 ros2)"' >> $HOME/.zshrc
+RUN echo 'eval "$(register-python-argcomplete3 colcon)"' >> $HOME/.zshrc
+RUN echo "source /opt/ros/${ROS_DISTRO}/setup.bash" >> $HOME/.bashrc
+
+
+FROM developer as runtime
+#TODO: install python node
+#TODO: setup launch script
+
+# Create an entrypoint that launches the node
+ADD entrypoint.sh /entrypoint.sh
+ENTRYPOINT [ "/entrypoint.sh" ]
+CMD ["ros2","run","depthai_examples","stereo_node"]
+
+
